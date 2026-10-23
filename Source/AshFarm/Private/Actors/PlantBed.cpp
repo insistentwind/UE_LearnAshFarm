@@ -1,0 +1,363 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "Actors/PlantBed.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Plants/PlantBase.h"
+#include "DrawDebugHelpers.h"
+
+int32 APlantBed::TotalPlantBeds = 0;    // 初始化静态成员变量
+int32 APlantBed::PlantBedIDCounter = 0; // 初始化静态成员变量
+
+// FString GetCropName(ECropType CropType);
+// Sets default values
+APlantBed::APlantBed() : TransitionCount(0)
+{
+  // Set this actor to call Tick() every frame.  You can turn this off to
+  // improve performance if you don't need it.
+  PrimaryActorTick.bCanEverTick = true; // tick开启函数？
+
+  // 降低tick频率
+  PrimaryActorTick.TickInterval = 0.4f;
+
+  Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+  Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+
+  ConstructorHelpers::FObjectFinder<UStaticMesh> MeshAsset(
+      TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+  PlantingPoint = CreateDefaultSubobject<USceneComponent>(TEXT("种植点"));
+  PlantMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("植物网格体"));
+  PlantMesh->AttachToComponent(PlantingPoint, FAttachmentTransformRules::KeepRelativeTransform);
+  PlantMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 禁用碰撞
+  // TEXT是中文转意义宏
+  if (MeshAsset.Succeeded())
+  {
+    Mesh->SetStaticMesh(MeshAsset.Object.Get());
+  }
+  // 组件绑定
+  Mesh->AttachToComponent(Root,
+                          FAttachmentTransformRules::KeepRelativeTransform);
+
+  SetRootComponent(Root);
+
+  PlantingPoint->AttachToComponent(Mesh,
+                                   FAttachmentTransformRules::KeepRelativeTransform);
+  // 种子位置在床上20cm处
+  PlantingPoint->SetRelativeLocation(FVector(0.f, 0.f, 20.f));
+
+  // 碰撞设置
+  CollisionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("碰撞盒"));
+
+  CollisionBox->AttachToComponent(Mesh,
+                                  FAttachmentTransformRules::KeepRelativeTransform);
+  // 相对位置
+  CollisionBox->SetRelativeLocation(FVector(0.f, 0.f, 20.f));
+  // 如何获取到网格体的边界大小呢？
+  // 设置碰撞盒大小
+  FBoxSphereBounds Bounds = Mesh->GetBounds();
+  CollisionBox->SetBoxExtent(Bounds.BoxExtent);
+
+  CollisionBox->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
+  // 为每个种植床生成一个唯一的ID
+  BedID = APlantBed::PlantBedIDCounter++;
+}
+// 定义之后不需要手动调用，UE自动调用？
+void APlantBed::OnConstruction(const FTransform &Transform)
+{
+  Super::OnConstruction(Transform);
+  UpdateSoilQuality();
+  UpdatePlantMesh();
+}
+
+APlantBed::~APlantBed()
+{
+  // 析构函数
+  // 在这里可以释放资源，清理内存等操作
+}
+// 获取土壤肥力
+float APlantBed::GetSoilFertility() const { return SoilFertility; }
+
+// 设置土壤肥力
+void APlantBed::SetSoilFertility(float Fertility) { SoilFertility = Fertility; }
+
+// Called when the game starts or when spawned
+void APlantBed::BeginPlay()
+{
+  Super::BeginPlay();
+  UpdateSoilQuality();
+  // 当游戏开始时，增加种植床的数量
+  APlantBed::TotalPlantBeds++;
+
+  if (IsValid(CurrentPlant))
+  {
+    CurrentPlant->InitializePlantByDataTableRow();
+  }
+
+  ensureAlwaysMsgf(MaxSoilFertility > 0.f, TEXT("最大土壤肥沃度必须大于0"));
+  ensureAlwaysMsgf(MaxMoisture > 0.f, TEXT("最大湿度必须大于0"));
+  // 打印当前种植床的数量
+  UE_LOG(A_LogAshFarm, Error, TEXT("当前种植床学号: %d"), BedID);
+}
+
+// Called every frame
+void APlantBed::Tick(float DeltaTime)
+{
+  Super::Tick(DeltaTime);
+
+  // UE_LOG(A_LogAshFarm, Warning,
+  //        TEXT("Tick, 种植床的数量: %d"
+  //             " Tick间隔时间: %f"),
+  //        APlantBed::TotalPlantBeds, DeltaTime);
+
+  SoilFertility -= RadiationLevel * PlantBedDefaults::FERTILITY_LOSS_PER_RADIATION * DeltaTime + PlantBedDefaults::FERTILITY_LOSS_PER_AUTO * DeltaTime;
+  SoilFertility = FMath::Clamp(SoilFertility, 0.f, MaxSoilFertility); // 限制土壤肥力在0到最大值之间
+
+  // 辐射自愈
+  if (RadiationLevel == 0.f)
+  {
+    SoilFertility += PlantBedDefaults::FERTILITY_RECOVERY_PER_SECOND * DeltaTime;
+    SoilFertility = FMath::Clamp(SoilFertility, 0.f, MaxSoilFertility); // 限制土壤肥力在0到最大值之间
+    // clamp检测
+  }
+
+  // 上面是土壤肥力的变化，下面是土壤湿度的变化
+  GetMoistureLoss(); // 设置土壤每秒耗水速度
+  Moisture -= PlantBedDefaults::DEFAULT_SOIL_MOISTURE_PER_SECOND * MoistureLossPerSecond * DeltaTime;
+  Moisture = FMath::Clamp(Moisture, 0.f, MaxMoisture); // 限制土壤湿度在0到最大值之间
+
+  UpdateSoilQuality();
+
+  // 植物生长
+  if (CurrentPlant != nullptr)
+  {
+    // 构建结构体
+    FPlantGrowthContext Context;
+    Context.Fertility = SoilFertility;
+    Context.Moisture = Moisture;
+    Context.Temperature = Temperature;
+    Context.RadiationLevel = RadiationLevel;
+    Context.Toxicity = Toxicity;
+    Context.SoilQuality = SoilQuality;
+    Context.SoilType = SoilType;
+
+    // 执行子类的grow函数
+    CurrentPlant->Grow(DeltaTime,
+                       Context);
+    if (Moisture >= 0.f)
+    {
+      // 湿度大于0时，植物可以正常生长
+      Moisture -= CurrentPlant->GetWaterConsumption() * DeltaTime; // 减少土壤湿度
+      Moisture = FMath::Clamp(Moisture, 0.f, MaxMoisture);         // 限制土壤湿度在0到最大值之间
+    }
+    if (SoilFertility >= 0.f)
+    {
+      // 肥力大于0时，植物可以正常生长
+      SoilFertility -= CurrentPlant->GetFertilityConsumption() * DeltaTime; // 减少土壤肥力
+      SoilFertility = FMath::Clamp(SoilFertility, 0.f, MaxSoilFertility);   // 限制土壤肥力在0到最大值之间
+    }
+    // 更新stress
+
+    // 更新植物网格体
+    UpdatePlantMesh();
+
+    // 设置生长阶段
+    if (CurrentPlant->SetGrowthStage())
+    {
+      // 如果生长阶段发生变化，打印日志
+      UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 当前作物生长阶段: %s"), BedID, *CurrentPlant->GetGrowthStageText());
+    }
+
+    const float GrowthProgress = IsValid(CurrentPlant)
+                                     ? CurrentPlant->GetGrowthProgress()
+                                     : 0.f;
+    FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在种植床上方100单位处显示文本
+    DrawDebugString(GetWorld(),
+                    TextLocation, // 湿度显示位置
+                    FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物逆境值：%.2f, 植物品质：%s, 生长进度：%.2f"),
+                                    BedID, SoilFertility,
+                                    *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), CurrentPlant->GetStress(), *CurrentPlant->GetQualityText(), GrowthProgress),
+                    nullptr, FColor::Red,
+                    DeltaTime); // 由于tick执行很快，所以显示直接0s即可
+  }
+}
+
+// End Play event
+void APlantBed::EndPlay(const EEndPlayReason::Type EndReason)
+{
+  Super::EndPlay(EndReason);
+  // 在这里可以执行一些清理操作，比如释放资源、保存数据等
+  // 可以根据不同的结束原因进行不同的处理
+  if (EndReason == EEndPlayReason::Destroyed)
+  {
+    // Actor被销毁时的处理逻辑
+  }
+  else if (EndReason == EEndPlayReason::LevelTransition)
+  {
+    // 场景切换时的处理逻辑
+  }
+  else if (EndReason == EEndPlayReason::Quit)
+  {
+    // 游戏退出时的处理逻辑
+  }
+
+  APlantBed::TotalPlantBeds--; // 当种植床被销毁时，减少种植床的数量
+}
+// 静态成员变量需要加上类名，而不是直接调用
+int32 APlantBed::GetTotalPlantBeds()
+{
+  return APlantBed::TotalPlantBeds;
+}
+
+void APlantBed::UpdateSoilQuality()
+{
+  ESoilQuality NewSoilQuality;
+  // 土壤肥力预设，根据threshold定义
+  if (SoilFertility >= PlantBedDefaults::FERTILITY_FERTILE_THRESHOLD)
+  {
+    NewSoilQuality = ESoilQuality::Fertile;
+  }
+  else if (SoilFertility <= PlantBedDefaults::FERTILITY_POOR_THRESHOLD && SoilFertility > FERTILITY_SALINE_THRESHOLD)
+  {
+    NewSoilQuality = ESoilQuality::Poor;
+  }
+  else if (SoilFertility <= FERTILITY_SALINE_THRESHOLD)
+  {
+    NewSoilQuality = ESoilQuality::Saline;
+  }
+  else
+  {
+    NewSoilQuality = ESoilQuality::Normal;
+  }
+
+  if (NewSoilQuality != SoilQuality)
+  {
+    TransitionCount++;
+    SoilQuality = NewSoilQuality;
+    UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 土壤肥力: %f 土壤质量: %s 土壤状态转移次数: %d"), BedID, SoilFertility, *GetSoilQualityText(), TransitionCount);
+    // 通过UE反射获得META名称
+  }
+}
+
+float APlantBed::GetGrowthSpeed() const
+{
+  switch (SoilQuality)
+  {
+  case ESoilQuality::Fertile:
+    return PlantBedDefaults::GROWTH_SPEED_FERTILE;
+  case ESoilQuality::Poor:
+    return PlantBedDefaults::GROWTH_SPEED_POOR;
+  case ESoilQuality::Normal:
+    return PlantBedDefaults::GROWTH_SPEED_NORMAL;
+  case ESoilQuality::Saline:
+    return GROWTH_SPEED_SALINE;
+  }
+
+  return 0.f;
+}
+
+FString APlantBed::GetSoilQualityText() const
+{
+  const FText QualityText =
+      StaticEnum<ESoilQuality>()->GetDisplayNameTextByValue(
+          static_cast<int64>(SoilQuality));
+
+  // 这里期望获得META标识，而不是枚举值的字符串表示
+  return QualityText.ToString();
+}
+
+void APlantBed::GetMoistureLoss()
+{
+  switch (SoilQuality)
+  {
+  case ESoilQuality::Fertile:
+    MoistureLossPerSecond = PlantBedDefaults::FERTILITY_MOISTURE_LOSS_MULTI;
+    break;
+
+  case ESoilQuality::Normal:
+    MoistureLossPerSecond = PlantBedDefaults::NORMAL_MOISTURE_LOSS_MULTI;
+    break;
+
+  case ESoilQuality::Poor:
+    MoistureLossPerSecond = PlantBedDefaults::POOR_MOISTURE_LOSS_MULTI;
+    break;
+
+  case ESoilQuality::Saline:
+    MoistureLossPerSecond = PlantBedDefaults::SALINE_MOISTURE_LOSS_MULTI;
+    break;
+
+  default:
+    MoistureLossPerSecond = 0.f;
+  }
+}
+
+void APlantBed::UpdatePlantMesh()
+{
+  if (CurrentPlant != nullptr)
+  {
+    UStaticMesh *CurrentMesh = CurrentPlant->GetMeshByGrowthProgress();
+    if (CurrentMesh != nullptr && PlantMesh->GetStaticMesh() != CurrentMesh)
+    {
+      PlantMesh->SetStaticMesh(CurrentMesh);
+    }
+  }
+}
+
+FString APlantBed::GetSoilTypeText() const
+{
+  return UEnum::GetValueAsString(SoilType);
+}
+
+// // 评估种植
+// FString APlantBed::EvaluatePlanting(ECropType CropType) const
+// {
+//   FString Evaluation = FString::Printf(TEXT("【种植评估】 "));
+//   if (SoilQuality == ESoilQuality::Saline)
+//   {
+//     Evaluation += FString::Printf(TEXT("土壤质量为盐碱地，不适合种植作物"));
+//     return Evaluation;
+//   }
+//   else if (Moisture <= PlantBedDefaults::MAX_SOIL_MOISTURE * 0.3f)
+//   {
+//     Evaluation += FString::Printf(TEXT("土壤湿度低于30%%，请先浇水"));
+//     return Evaluation;
+//   }
+//   else if (RadiationLevel > 0.0f)
+//   {
+//     Evaluation += FString::Printf(TEXT("辐射等级>0,不适合种植作物"));
+//     return Evaluation;
+//   }
+
+//   switch (CropType)
+//   {
+//   case ECropType::Wheat:
+//     Evaluation += FString::Printf(TEXT("作物为 %s| 土壤状态:%s（肥力%f）| 水分：%.2f| 结论：何处都可以种植"), *GetCropName(CropType), *GetSoilQualityText(), SoilFertility, Moisture);
+//     break;
+
+//   case ECropType::Corn:
+//     if (SoilFertility < 50.f || Moisture <= PlantBedDefaults::MAX_SOIL_MOISTURE * 0.5f)
+//     {
+//       Evaluation += FString::Printf(TEXT("作物为 %s| 土壤状态:%s（肥力%f）| 水分：%.2f| 结论：土壤肥力低于50或湿度低于50%%，作物嫌弃这块地"), *GetCropName(CropType), *GetSoilQualityText(), SoilFertility, Moisture);
+//     }
+//     else
+//     {
+//       Evaluation += FString::Printf(TEXT("作物为 %s| 土壤状态:%s（肥力%f）| 水分：%.2f| 结论：可以种植"), *GetCropName(CropType), *GetSoilQualityText(), SoilFertility, Moisture);
+//     }
+//   }
+
+//   return Evaluation;
+// }
+
+// FString GetCropName(ECropType CropType)
+// {
+//   switch (CropType)
+//   {
+//   case ECropType::Wheat:
+//     return TEXT("小麦");
+//   case ECropType::Corn:
+//     return TEXT("玉米");
+//   default:
+//     return TEXT("未知作物");
+//   }
+// }
