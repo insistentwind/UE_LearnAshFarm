@@ -66,6 +66,15 @@ void UPlantBase::Grow(float DeltaTime,
                           EvaluateMoisture(GrowthContext.Moisture) *
                           EvaluateSoilType(GrowthContext.SoilType);
 
+    // 更新总生长时间
+    TotalGrowthTime += DeltaTime;
+
+    if (TotalGrowthTime >= PlantConfig.MaxGrowthDays && !bIsMature)
+    {
+        GrowthStage = EGrowthStage::Dead;
+        OnPlantDead();
+        return;
+    }
     // 实现生长逻辑
     if (GrowthContext.Moisture <= 0.0f || bIsMature)
     {
@@ -79,7 +88,7 @@ void UPlantBase::Grow(float DeltaTime,
         SetPlantQuality();
     }
 
-    GrowProgress += PlantConfig.GrowthSpeed * PlantConfig.EnvRate * DeltaTime;
+    GrowProgress += PlantConfig.GrowthSpeed * PlantConfig.EnvRate * DeltaTime * 10;
     GrowProgress = FMath::Clamp(GrowProgress, 0.0f, PlantConfig.MatureProgress);
 
     if (GrowProgress >= PlantConfig.MatureProgress)
@@ -128,6 +137,16 @@ UStaticMesh *UPlantBase::GetMeshByGrowthProgress()
     default:
         return nullptr;
     }
+}
+
+TArray<FName> UPlantBase::GetPlantNames() const
+{
+    TArray<FName> Names;
+    if (UPlantBase::PlantDataTable)
+    {
+        Names = UPlantBase::PlantDataTable->GetRowNames();
+    }
+    return Names;
 }
 
 bool UPlantBase::SetGrowthStage()
@@ -218,4 +237,63 @@ bool UPlantBase::LoadFromPlantDataTable()
     PlantConfig = *FoundRow;
     UE_LOG(A_LogAshFarm, Log, TEXT("成功加载植物配置属性,植物名称: %s"), *PlantConfig.PlantName);
     return true;
+}
+
+// 计算植物收货量
+float UPlantBase::CalculateHarvest() const
+{
+    // 计算收获数量的逻辑
+    // 这里可以根据植物的成熟度、质量等属性来计算收获数量
+    float HarvestAmount = 0.0f;
+
+    if (bIsMature)
+    {
+        // 假设收获数量与植物质量和成熟度相关
+        float QualityFactor = 1.0f;
+        switch (PlantQuality)
+        {
+        case EQuality::Excellent:
+            QualityFactor = 1.2f;
+            break;
+        case EQuality::Normal:
+            QualityFactor = 1.0f;
+            break;
+        case EQuality::Dry:
+            QualityFactor = 0.5f;
+            break;
+        default:
+            break;
+        }
+
+        HarvestAmount = PlantConfig.BaseHarvestAmount * QualityFactor;
+    }
+
+    return HarvestAmount;
+}
+
+FString UPlantBase::GetGrowthTimeText() const
+{
+    int32 TotalSeconds = static_cast<int32>(TotalGrowthTime);
+    int32 Hours = TotalSeconds / 3600;
+    int32 Minutes = (TotalSeconds % 3600) / 60;
+    int32 Seconds = TotalSeconds % 60;
+
+    return FString::Printf(TEXT("%02d时:%02d分:%02d秒"), Hours, Minutes, Seconds);
+}
+
+bool UPlantBase::IsDead()
+{
+    // todo 这里为了方便测试，已经生长时间没有除以60*60,等后面改回来
+    if (TotalGrowthTime >= PlantConfig.MaxGrowthDays && !bIsMature)
+    {
+        GrowthStage = EGrowthStage::Dead;
+        return true;
+    }
+    return false;
+}
+
+void UPlantBase::OnPlantDead()
+{
+    GrowthStage = EGrowthStage::Dead;
+    UE_LOG(A_LogAshFarm, Warning, TEXT("植物 %s 已死亡"), *GetPlantName());
 }

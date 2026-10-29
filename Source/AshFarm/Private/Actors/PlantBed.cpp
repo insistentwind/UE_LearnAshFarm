@@ -52,6 +52,7 @@ APlantBed::APlantBed() : TransitionCount(0)
 
   CollisionBox->AttachToComponent(Mesh,
                                   FAttachmentTransformRules::KeepRelativeTransform);
+
   // 相对位置
   CollisionBox->SetRelativeLocation(FVector(0.f, 0.f, 20.f));
   // 如何获取到网格体的边界大小呢？
@@ -60,8 +61,12 @@ APlantBed::APlantBed() : TransitionCount(0)
   CollisionBox->SetBoxExtent(Bounds.BoxExtent);
 
   CollisionBox->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
-  // 为每个种植床生成一个唯一的ID
-  BedID = APlantBed::PlantBedIDCounter++;
+  // 模板和类默认对象必须保持固定默认值，避免热重载时更新所有实例的默认属性。
+  // 仅为真实种植床分配编号；CDO 的 BedID 保持头文件中的默认值 0。
+  if (!IsTemplate())
+  {
+    BedID = APlantBed::PlantBedIDCounter++;
+  }
 }
 // 定义之后不需要手动调用，UE自动调用？
 void APlantBed::OnConstruction(const FTransform &Transform)
@@ -142,6 +147,19 @@ void APlantBed::Tick(float DeltaTime)
     Context.SoilQuality = SoilQuality;
     Context.SoilType = SoilType;
 
+    if (CurrentPlant->IsDead())
+    {
+      FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在种植床上方100单位处显示文本
+
+      DrawDebugString(GetWorld(),
+                      TextLocation, // 湿度显示位置
+                      FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物状态：%s, 总生长时间：%s"),
+                                      BedID, SoilFertility,
+                                      *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), *CurrentPlant->GetGrowthStageText(), *CurrentPlant->GetGrowthTimeText()),
+                      nullptr, FColor::Red,
+                      DeltaTime); // 由于tick执行很快，所以显示直接0s即可
+      return;
+    }
     // 执行子类的grow函数
     CurrentPlant->Grow(DeltaTime,
                        Context);
@@ -168,17 +186,17 @@ void APlantBed::Tick(float DeltaTime)
       // 如果生长阶段发生变化，打印日志
       UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 当前作物生长阶段: %s"), BedID, *CurrentPlant->GetGrowthStageText());
     }
-
     const float GrowthProgress = IsValid(CurrentPlant)
                                      ? CurrentPlant->GetGrowthProgress()
                                      : 0.f;
     FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在种植床上方100单位处显示文本
+
     DrawDebugString(GetWorld(),
                     TextLocation, // 湿度显示位置
-                    FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物逆境值：%.2f, 植物品质：%s, 生长进度：%.2f"),
+                    FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物预计收获量：%.2f, 植物逆境值：%.2f, 植物品质：%s\n, 生长进度：%.2f, 总生长时间：%s"),
                                     BedID, SoilFertility,
-                                    *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), CurrentPlant->GetStress(), *CurrentPlant->GetQualityText(), GrowthProgress),
-                    nullptr, FColor::Red,
+                                    *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), CurrentPlant->CalculateHarvest(), CurrentPlant->GetStress(), *CurrentPlant->GetQualityText(), GrowthProgress, *CurrentPlant->GetGrowthTimeText()),
+                    nullptr, FColor::Green,
                     DeltaTime); // 由于tick执行很快，所以显示直接0s即可
   }
 }
@@ -302,11 +320,64 @@ void APlantBed::UpdatePlantMesh()
       PlantMesh->SetStaticMesh(CurrentMesh);
     }
   }
+  else
+  {
+    PlantMesh->SetStaticMesh(nullptr);
+  }
 }
 
 FString APlantBed::GetSoilTypeText() const
 {
   return UEnum::GetValueAsString(SoilType);
+}
+
+void APlantBed::ClearDeadPlant()
+{
+  if (CurrentPlant != nullptr && CurrentPlant->IsDead() && !CurrentPlant->bIsMature)
+  {
+    CurrentPlant = nullptr;
+    UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 死亡植物已清除"), BedID);
+  }
+}
+
+void APlantBed::Harvest()
+{
+  if (CurrentPlant == nullptr)
+  {
+    UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 没有植物可收获"), BedID);
+    return;
+  }
+  if (CurrentPlant->IsDead())
+  {
+    UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 植物已死亡，无法收获"), BedID);
+    return;
+  }
+  if (!CurrentPlant->bIsMature)
+  {
+    UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 植物未成熟，无法收获,当前生长进度:%f"), BedID, CurrentPlant->GetGrowthProgress());
+    return;
+  }
+  // 直接执行成熟操作，收割植物
+  EQuality PlantQuality = CurrentPlant->PlantQuality;
+  FString PlantName = CurrentPlant->GetPlantName();
+  FString PlantQualityText = CurrentPlant->GetQualityText();
+  float HarvestAmount = CurrentPlant->CalculateHarvest();
+
+  // 计算副产品数量
+  FString ByproductName = CurrentPlant->PlantConfig.ByproductName;
+  float ByproductAmount = 0.f;
+  float ByproductChance = CurrentPlant->PlantConfig.ByproductChance;
+
+  if (FMath::FRand() <= ByproductChance)
+  {
+    HarvestAmount += ByproductAmount;
+  }
+
+  UE_LOG(A_LogAshFarm, Warning, TEXT("【收获结果】种植床ID: %d 植物名称: %s, 植物质量: %s \n \
+     收获量: %.2f, 副产品: %s 数量: %.2f"),
+         BedID, *PlantName, *PlantQualityText, HarvestAmount, *ByproductName, ByproductAmount);
+  CurrentPlant = nullptr; // 收获后清空当前植物
+  UpdatePlantMesh();      // 更新植物模型
 }
 
 // // 评估种植

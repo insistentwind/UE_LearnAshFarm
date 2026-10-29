@@ -183,8 +183,29 @@ struct FPlantConfig : public FTableRowBase
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "毒度范围"))
     FPlantRange ToxicityRange = FPlantRange(0.f, 0.f, 0.f, 0.f);
+
+#pragma region 课后挑战5
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "收获物名称"))
+    FString HarvestName; // 收获物品名称
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "基础收获数量"))
+    float BaseHarvestAmount = 20.0f; // 基础收获数量
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "副产品名称"))
+    FString ByproductName; // 副产品名称
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "副产品产出概率"))
+    float ByproductChance = 0.1f; // 副产品产出概率
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "副产品产出数量"))
+    float ByproductAmount = 1.0f; // 副产品产出数量
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|生长数据", meta = (DisplayName = "最大生长天数"))
+    int MaxGrowthDays = 30; // 最大生长天数
+#pragma endregion 课后挑战5
+
 #pragma region 植物外观
-    // 网格体
+                            // 网格体
     // 幼苗期
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物|外观", meta = (DisplayName = "幼苗期网格体"))
     TSoftObjectPtr<UStaticMesh> Mesh;

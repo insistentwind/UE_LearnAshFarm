@@ -26,7 +26,8 @@ enum class EGrowthStage : uint8
 	Seedling UMETA(DisplayName = "幼苗期"),
 	Growth UMETA(DisplayName = "生长期"),
 	Flowering UMETA(DisplayName = "开花期"),
-	Mature UMETA(DisplayName = "成熟期")
+	Mature UMETA(DisplayName = "成熟期"),
+	Dead UMETA(DisplayName = "死亡期")
 };
 
 UENUM(BlueprintType)
@@ -126,11 +127,14 @@ public:
 
 	void InitializePlantByDataTableRow();
 	// 拿取数据 行名称
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物", meta = (DisplayName = "RowName"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物", meta = (DisplayName = "RowName", GetOptions = "GetPlantNames"))
 	FName RowName;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "植物", meta = (DisplayName = "植物配置属性"))
 	FPlantConfig PlantConfig; // 植物配置属性
 
+	UFUNCTION(CallInEditor, Category = "植物", meta = (DisplayName = "获取植物名称列表"))
+	TArray<FName> GetPlantNames() const;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "植物|生长数据", meta = (DisplayName = "植物质量"))
 	EQuality PlantQuality = EQuality::Excellent; // 植物质量
 
@@ -211,4 +215,21 @@ public:
 	virtual UStaticMesh *GetMeshByGrowthProgress();
 
 #pragma endregion 植物功能函数
+
+#pragma region 课后挑战5
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "植物|生长数据", meta = (DisplayName = "总生长时间"))
+	float TotalGrowthTime = 0.f; // 总生长时间
+
+	UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "是否死亡"))
+	bool IsDead();
+	UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "获取总生长时间文本"))
+	FString GetGrowthTimeText() const;
+
+	UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "计算收获数量"))
+	float CalculateHarvest() const;
+
+	UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "死亡植物死亡"))
+	void OnPlantDead();
+#pragma endregion 课后挑战5
 };

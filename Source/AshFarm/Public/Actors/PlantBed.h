@@ -158,6 +158,17 @@ public:
   // Called when the game ends
   virtual void EndPlay(const EEndPlayReason::Type EndReason) override;
 
+#pragma region 课后挑战5
+
+  UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "用户手动清除死亡植物"))
+  void ClearDeadPlant(); // 清除死亡植物
+
+  // todo 这里返回空，但是可能需要返回收获数量和植物类型，存入背包
+  UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "用户手动收获植物"))
+  void Harvest();
+
+#pragma endregion 课后挑战5
+
 private:
   static int32 TotalPlantBeds; // 记录所有种植床的数量
 
