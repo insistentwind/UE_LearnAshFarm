@@ -46,7 +46,7 @@ void AInventory::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	PrintResourcesInventory();
+	// PrintResourcesInventory();
 }
 
 FString AInventory::GetResourceTypeText(EResourcesType ResourceType) const
@@ -56,6 +56,13 @@ FString AInventory::GetResourceTypeText(EResourcesType ResourceType) const
 
 int32 AInventory::AddResource(EResourcesType ResourceType, int32 Amount)
 {
+	// 加一个入库前检查，看当前仓库是否接受该资源类型
+	if (!AcceptedTypes.IsEmpty() &&!AcceptedTypes.Contains(ResourceType))
+	{
+		UE_LOG(A_LogAshFarm, Warning, TEXT("ActorId : %s AddResource: 仓库不接受资源类型: %s"), *GetNameSafe(this), *UEnum::GetValueAsString(ResourceType));
+		return 0; // 仓库不接受该资源类型
+	}
+	
 	if (Amount <= 0)
 	{
 		UE_LOG(A_LogAshFarm, Warning, TEXT("AddResource: 无效的资源数量: %d"), Amount);
@@ -148,7 +155,7 @@ void AInventory::PrintResourcesInventory()
 	{
 		for (const auto &Pair : SortedInventory)
 		{
-			PrintString += FString::Printf(TEXT("%s: %d\n"), *GetResourceTypeText(Pair.Key), Pair.Value);
+			PrintString += FString::Printf(TEXT("%s: %d / %d\n"), *GetResourceTypeText(Pair.Key), Pair.Value, GetResourceCapacity(Pair.Key));
 		}
 	}
 	DrawDebugString(
@@ -303,4 +310,15 @@ TArray<EResourcesType> AInventory::GetLowStockResources(float ThresholdPercent) 
 	}
 	UE_LOG(A_LogAshFarm, Warning, TEXT("%s"), *LogString);
 	return LowStockResources;
+}
+
+void AInventory::OnSelected_Implementation()
+{// 交互时打印资源库存
+	PrintResourcesInventory();
+}
+
+void AInventory::OnInteract_Implementation()
+{
+	// TODO 第十一章，打开仓库面板
+	
 }

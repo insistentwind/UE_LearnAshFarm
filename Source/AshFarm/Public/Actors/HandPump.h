@@ -5,7 +5,10 @@
 #include "AshFarm.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Inventory/Inventory.h"
+#include "Interfaces/Interactable.h"
 #include "HandPump.generated.h"
+
 
 namespace Hand_Pump
 {
@@ -23,13 +26,19 @@ namespace Hand_Pump
 }
 
 UCLASS()
-class ASHFARM_API AHandPump : public AActor
+class ASHFARM_API AHandPump : public AActor , public IInteractable
 {
 	GENERATED_BODY()
 
 public:
 	// Sets default values for this actor's properties
 	AHandPump();
+
+#pragma region chapter7 
+	// 所属仓库
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "仓库", meta = (DisplayName = "所属仓库"))
+	TObjectPtr<AInventory> Inventory;
+#pragma endregion
 
 #pragma region 耐久度
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "水箱状态",
@@ -144,6 +153,15 @@ public:
 	float GetDurabilityPercentage() const;
 
 #pragma endregion
+
+#pragma endregion
+    // ========== 接口实现 ==========
+  virtual void OnSelected_Implementation() override;
+  virtual void OnInteract_Implementation() override;  
+  virtual bool IsInteractable_Implementation() const override;
+#pragma region chapter8 
+
+
 
 protected:
 	// Called when the game starts or when spawned

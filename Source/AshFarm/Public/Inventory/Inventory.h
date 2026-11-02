@@ -5,22 +5,29 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Plants/PlantBase.h"
+#include "Interfaces/Interactable.h"
 #include "Components/BoxComponent.h"
 #include "Inventory/InventoryTypes.h"
 #include "Inventory.generated.h"
 
 UCLASS()
-class ASHFARM_API AInventory : public AActor
+class ASHFARM_API AInventory : public AActor, public IInteractable
 {
 	GENERATED_BODY()
 
 public:
+
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "资源信息", DisplayName = "可接受的资源类型集合")
+	TSet<EResourcesType> AcceptedTypes; // 可接受的资源类型集合
+	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "资源信息", DisplayName = "资源配置表")
 	TArray<FResourcesConfig> ResourcesConfigs;
 
 	// 资源数量映射
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "资源信息", DisplayName = "资源数量映射")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "资源信息", DisplayName = "资源仓库")
 	TMap<EResourcesType, int32> ResourceInventory;
+
 
 	// 已经解锁的种子类型
 	// 这个TSubclassOf<UPlantBase>表示可以存储UPlantBase及其子类的类型，是类而不是实例对象
@@ -91,6 +98,12 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "仓库", meta = (DisplayName = "获取低库存资源"))
 	TArray<EResourcesType> GetLowStockResources(float ThresholdPercent = 0.2f) const;
 
+
+	#pragma endregion
+		// ========== 接口实现 ==========
+	virtual void OnSelected_Implementation() override;
+	virtual void OnInteract_Implementation() override;  
+	#pragma region chapter8 
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;

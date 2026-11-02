@@ -7,6 +7,7 @@
 #include "Components/BoxComponent.h"
 #include "AshFarm.h"
 #include "PlantBedTypes.h"
+#include "Interfaces/Interactable.h"
 #include "Plants/PlantBase.h"
 #include "PlantBed.generated.h"
 
@@ -19,7 +20,7 @@
 // };
 
 UCLASS(ClassGroup = "AshFarm|种植系统")
-class ASHFARM_API APlantBed : public AActor
+class ASHFARM_API APlantBed : public AActor, public IInteractable
 {
   GENERATED_BODY()
   // 公共可被外部函数调用
@@ -30,8 +31,10 @@ public:
   // 析构函数
   ~APlantBed();
 
+  // 邻居种植床
+  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "种植", meta = (DisplayName = "邻居种植床"))
+  TSet<TObjectPtr<APlantBed>> NeighborBeds; // 邻居种植床
   // 目前种植的作物类型
-
   UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "种植",
             meta = (DisplayName = "当前作物类型"))
   TObjectPtr<UPlantBase> CurrentPlant; // 当前作物类型
@@ -114,7 +117,13 @@ public:
   // FString EvaluatePlanting(ECropType CropType) const; // 评估种植
 
 #pragma endregion
+    // ========== 接口实现 ==========
+  virtual void OnSelected_Implementation() override;
+  virtual void OnInteract_Implementation() override;  
+#pragma region chapter8 
 
+
+  #pragma endregion chapter8
   // 保护成员变量和函数，只有子类和本类可以访问， 重点区别是子类调用
 protected:
   // Called when the game starts or when spawned
@@ -132,7 +141,6 @@ protected:
   TObjectPtr<USceneComponent> PlantingPoint;
 
   // 设置碰撞
-
   UPROPERTY(VisibleDefaultsOnly, BlueprintReadWrite, Category = "Collision")
   TObjectPtr<UBoxComponent> CollisionBox;
 
@@ -166,6 +174,12 @@ public:
   // todo 这里返回空，但是可能需要返回收获数量和植物类型，存入背包
   UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "用户手动收获植物"))
   void Harvest();
+
+  UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "初始化邻居种植床"))
+  void InitNeighborBeds(); // 初始化邻居种植床
+
+  UFUNCTION(BlueprintCallable, Category = "植物|功能", meta = (DisplayName = "打印种植床状态"))
+  void PrintState(); // 打印种植床状态
 
 #pragma endregion 课后挑战5
 

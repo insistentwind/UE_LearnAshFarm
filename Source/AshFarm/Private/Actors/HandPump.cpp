@@ -59,8 +59,18 @@ float AHandPump::PumpWater()
 	{
 		DryPumpCount = 0; // 重置干泵计数器
 
-		float LastWater = CurrentWater;
-		CurrentWater = FMath::Clamp(CurrentWater + AddWaterPerTime, 0.0f, MaxWater);
+		// float LastWater = CurrentWater;
+		// CurrentWater = FMath::Clamp(CurrentWater + AddWaterPerTime, 0.0f, MaxWater);
+		
+		// 往inventory仓库水箱中添加水
+		
+		if(Inventory == nullptr)
+		{
+			UE_LOG(A_LogAshFarm, Warning, TEXT("手压井ID：%s,未绑定仓库组件，无法泵水"), *DeviceID.ToString());
+			return 0.0f;
+		}
+		int32 AddedWater = Inventory->AddResource(EResourcesType::Water, AddWaterPerTime);
+		
 
 		Durability = FMath::Clamp(Durability - DurabilityPerPump, 0.0f, MaxDurability);
 		if (Durability <= DurabilityCriticalThreshold)
@@ -76,9 +86,9 @@ float AHandPump::PumpWater()
 		PumpCount++;
 		UE_LOG(A_LogAshFarm, Warning, TEXT("手压井ID: %s,泵水次数: %d"), *DeviceID.ToString(), PumpCount);
 		// TCHAR* 是一个宽字符类型，类似于char*，用于表示Unicode字符串，这里只能用解引用传入fname？为什么，因为声明中要求是指针类型，而c++中的string是基于char*的，所以这里只能用解引用传入fname
-		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Green,
-										 FString::Printf(TEXT("手压井ID: %s,当前水位: %.2f"), *DeviceID.ToString(), CurrentWater));
-		return CurrentWater - LastWater; // 返回实际泵水量
+		// GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Green,
+		// 								 FString::Printf(TEXT("手压井ID: %s,当前水位: %.2f"), *DeviceID.ToString(), CurrentWater));
+		return AddedWater; // 返回实际泵水量
 	}
 	else
 	{
@@ -252,4 +262,41 @@ void AHandPump::Maintain()
 	}
 
 	return;
+}
+
+void AHandPump::OnSelected_Implementation()
+{
+FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在水泵上方100单位处显示文本
+  // 选中时打印耐久度
+  FString Info = FString::Printf(TEXT("手压井ID: %s\n当前水位: %.2f\n当前耐久度: %.2f\n泵水次数: %d\n剩余修复次数: %d"),
+								 *DeviceID.ToString(), CurrentWater, Durability, PumpCount, RepairTimeLeft);
+								 DrawDebugString(GetWorld(), TextLocation, Info, nullptr, FColor::Green, 3.f);
+}
+
+void AHandPump::OnInteract_Implementation()
+{
+  // 交互时泵水
+  if(IsInteractable_Implementation())
+  {
+    PumpWater();
+  }
+  else
+  {
+	FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在水泵上方100单位处显示文本
+	FString PrintString = FString::Printf(TEXT("手压井已损坏ID: %s\n当前耐久度: %.2f\n"), *DeviceID.ToString(), Durability);
+		
+	DrawDebugString(
+		GetWorld(),
+		TextLocation,
+		*PrintString,
+		nullptr,
+		FColor::Green,
+		2.f);
+  }
+}
+
+bool AHandPump::IsInteractable_Implementation() const
+{
+  // 如果水泵损坏，则不可交互
+  return !IsBroken();
 }

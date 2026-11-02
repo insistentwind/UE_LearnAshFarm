@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Plants/PlantBase.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "DrawDebugHelpers.h"
 
 int32 APlantBed::TotalPlantBeds = 0;    // 初始化静态成员变量
@@ -91,6 +92,7 @@ void APlantBed::SetSoilFertility(float Fertility) { SoilFertility = Fertility; }
 void APlantBed::BeginPlay()
 {
   Super::BeginPlay();
+  InitNeighborBeds(); // 初始化邻居种植床
   UpdateSoilQuality();
   // 当游戏开始时，增加种植床的数量
   APlantBed::TotalPlantBeds++;
@@ -150,14 +152,15 @@ void APlantBed::Tick(float DeltaTime)
     if (CurrentPlant->IsDead())
     {
       FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在种植床上方100单位处显示文本
-
-      DrawDebugString(GetWorld(),
-                      TextLocation, // 湿度显示位置
-                      FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物状态：%s, 总生长时间：%s"),
-                                      BedID, SoilFertility,
-                                      *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), *CurrentPlant->GetGrowthStageText(), *CurrentPlant->GetGrowthTimeText()),
-                      nullptr, FColor::Red,
-                      DeltaTime); // 由于tick执行很快，所以显示直接0s即可
+      
+      // PrintState();
+      // DrawDebugString(GetWorld(),
+      //                 TextLocation, // 湿度显示位置
+      //                 FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物状态：%s, 总生长时间：%s"),
+      //                                 BedID, SoilFertility,
+      //                                 *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), *CurrentPlant->GetGrowthStageText(), *CurrentPlant->GetGrowthTimeText()),
+      //                 nullptr, FColor::Red,
+      //                 DeltaTime); // 由于tick执行很快，所以显示直接0s即可
       return;
     }
     // 执行子类的grow函数
@@ -189,15 +192,7 @@ void APlantBed::Tick(float DeltaTime)
     const float GrowthProgress = IsValid(CurrentPlant)
                                      ? CurrentPlant->GetGrowthProgress()
                                      : 0.f;
-    FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在种植床上方100单位处显示文本
-
-    DrawDebugString(GetWorld(),
-                    TextLocation, // 湿度显示位置
-                    FString::Printf(TEXT("种植床ID: %d\n 土壤肥力: %f , 土壤状态：%s, 土壤湿度：%.2f, \n植物名称:%s，植物预计收获量：%.2f, 植物逆境值：%.2f, 植物品质：%s\n, 生长进度：%.2f, 总生长时间：%s"),
-                                    BedID, SoilFertility,
-                                    *GetSoilQualityText(), Moisture, *CurrentPlant->GetPlantName(), CurrentPlant->CalculateHarvest(), CurrentPlant->GetStress(), *CurrentPlant->GetQualityText(), GrowthProgress, *CurrentPlant->GetGrowthTimeText()),
-                    nullptr, FColor::Green,
-                    DeltaTime); // 由于tick执行很快，所以显示直接0s即可
+    // PrintState();
   }
 }
 
@@ -379,6 +374,97 @@ void APlantBed::Harvest()
   CurrentPlant = nullptr; // 收获后清空当前植物
   UpdatePlantMesh();      // 更新植物模型
 }
+
+
+
+void APlantBed::InitNeighborBeds()
+{
+   // 这里开始寻找邻居Actor
+  const FVector MyLocation = GetActorLocation();
+  const FVector End = MyLocation + FVector(0.f, 0.f, 10.f);
+
+  const FVector HalfSize(300.f, 300.f, 100.f);
+
+  TArray<AActor *> ActorsToIgnore = {this};
+
+  TArray<FHitResult> HitResults;
+
+  bool bBlockingHits = UKismetSystemLibrary::BoxTraceMulti(
+      GetWorld(),  // 世界指针
+      MyLocation, // 起点
+      End,// 终点
+      HalfSize, // 盒子的半尺寸
+      GetActorRotation(), 
+      UEngineTypes::ConvertToTraceType(ECC_Visibility), // 检测通道
+      false,
+      ActorsToIgnore, 
+      EDrawDebugTrace::ForDuration, 
+      HitResults, 
+      true,
+     FLinearColor::Red,                         // 调试颜色
+    FLinearColor::Green,
+      3.f                                       // 调试显示 3 秒
+      );
+  if(!bBlockingHits)
+  {
+    UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 没有检测到邻居种植床"), BedID);
+    return;
+  }
+  for(const auto& HitResult : HitResults)
+  {
+    APlantBed* OtherBed = Cast<APlantBed>(HitResult.GetActor());
+    if (OtherBed && OtherBed != this)
+    {
+      NeighborBeds.Add(OtherBed);
+      UE_LOG(A_LogAshFarm, Warning, TEXT("种植床ID: %d 检测到邻居种植床ID: %d"), BedID, OtherBed->BedID);
+    }
+  }
+}
+
+
+void APlantBed::PrintState()
+{
+  FString PrintString = TEXT("");
+  FVector TextLocation = GetActorLocation() + FVector(0.f, 0.f, 100.f); // 在种植床上方100单位处显示文本
+  if (CurrentPlant != nullptr)
+  {
+    PrintString = FString::Printf(TEXT("种植床ID: %d\n\n"), BedID);
+    PrintString += FString::Printf(TEXT("土壤肥力: %f"), SoilFertility);
+    PrintString += FString::Printf(TEXT("土壤状态：%s,"), *GetSoilQualityText());
+    PrintString += FString::Printf(TEXT("土壤湿度：%.2f,"), Moisture);
+    PrintString += FString::Printf(TEXT("\n\n植物名称:%s,"), *CurrentPlant->GetPlantName());
+    PrintString += FString::Printf(TEXT("植物状态：%s,"), *CurrentPlant->GetGrowthStageText());
+    PrintString += FString::Printf(TEXT("总生长时间：%s,"), *CurrentPlant->GetGrowthTimeText());
+    PrintString += FString::Printf(TEXT("生长进度: %.2f%%"), CurrentPlant->GetGrowthProgress());
+    PrintString += FString::Printf(TEXT("逆境:%f, 品质 %s"), RadiationLevel, *CurrentPlant->GetQualityText());
+    PrintString += FString::Printf(TEXT("\n\n相邻种植床ID数量:%d, ID:"), NeighborBeds.Num());
+    
+    for(const auto& NeighborBed : NeighborBeds)
+    {
+      PrintString += FString::Printf(TEXT(" %d"), NeighborBed->BedID);
+    }
+    DrawDebugString(GetWorld(),
+                    TextLocation, // 湿度显示位置
+                    PrintString,
+                    nullptr, FColor::Green,
+                    1.5f); // 由于tick执行很快，所以显示直接0s即可
+  }
+}
+
+
+// ========== 接口实现 ==========
+void APlantBed::OnSelected_Implementation()
+{
+  // 选中时打印状态
+  PrintState();
+}
+
+void APlantBed::OnInteract_Implementation()
+{
+  // 交互的时候收获植物
+  Harvest();
+}
+
 
 // // 评估种植
 // FString APlantBed::EvaluatePlanting(ECropType CropType) const

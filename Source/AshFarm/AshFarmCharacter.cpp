@@ -60,3 +60,14 @@ void AAshFarmCharacter::Tick(float DeltaSeconds)
 
 	// stub
 }
+
+
+void AAshFarmCharacter::ZoomCamera(float Value)
+{
+	if (CameraBoom)
+	{
+		CameraBoom->TargetArmLength += Value * 100.f * -1.f; // 反向缩放
+		// 限制缩放范围
+		CameraBoom->TargetArmLength = FMath::Clamp(CameraBoom->TargetArmLength, 1000.f, 3000.f);
+	}
+}
