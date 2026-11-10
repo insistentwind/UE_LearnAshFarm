@@ -1,14 +1,36 @@
-Binaries
-DerivedDataCache
-Intermediate
-Saved
-.vscode
-.vs
+# Generated Unreal files (also applies inside source plugins).
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# Local IDE state and generated solution/workspace files.
+.vscode/
+.vs/
+.idea/
+.cache/
 *.VC.db
+*.VC.db-shm
+*.VC.db-wal
 *.opensdf
 *.opendb
 *.sdf
 *.sln
+*.slnx
 *.suo
+*.DotSettings.user
 *.xcodeproj
 *.xcworkspace
+/AshFarm.code-workspace
+/AshFarm-IntelliSense.code-workspace
+
+# Game assets stay on the local machine; this repository stores code/configuration.
+/Content/
+*.uasset
+*.umap
+*.ubulk
+*.uexp
+*.uptnl
+
+# Keep Source/, Config/, Data/ (CSV), Build/ and plugin source tracked.
+# A source plugin must include its .uplugin descriptor and Source/ directory.

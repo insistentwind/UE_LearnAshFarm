@@ -1,1 +1,2 @@
-Content/** filter=lfs diff=lfs merge=lfs -text
+# Code-only repository. Game assets are excluded in .gitignore.
+# Historical LFS objects remain in earlier commits; do not upload new assets.

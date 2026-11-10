@@ -31,6 +31,7 @@ void UAshCorn::Grow(float DeltaTime,
 
 void UAshCorn::OnMatured()
 {
+    Super::OnMatured();
     UE_LOG(A_LogAshFarm, Warning, TEXT("灰烬玉米可以开始收割了"));
 }
 

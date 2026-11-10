@@ -1,0 +1,19 @@
+{
+  "FileVersion": 3,
+  "Version": 2,
+  "VersionName": "1.1",
+  "FriendlyName": "Live Coding Archetype Fix",
+  "Description": "Editor compatibility fixes for UE 5.8.4 archetype caching and cyclic reflection function chains during reinstancing.",
+  "Category": "Editor",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "SupportedTargetPlatforms": ["Win64"],
+  "Modules": [
+    {
+      "Name": "LiveCodingArchetypeFix",
+      "Type": "Editor",
+      "LoadingPhase": "PostEngineInit",
+      "PlatformAllowList": ["Win64"]
+    }
+  ]
+}

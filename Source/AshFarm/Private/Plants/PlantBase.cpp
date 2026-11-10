@@ -20,7 +20,7 @@ void UPlantBase::InitializePlantByDataTableRow()
 }
 
 #if WITH_EDITOR
-void UPlantBase::PostEditChangeProperty(FPropertyChangedEvent &PropertyChangedEvent)
+void UPlantBase::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
 {
     Super::PostEditChangeProperty(PropertyChangedEvent);
 
@@ -53,18 +53,14 @@ void UPlantBase::LoadPlantDataTable()
     }
 }
 
-void UPlantBase::Grow(float DeltaTime,
-                      const FPlantGrowthContext &GrowthContext)
+void UPlantBase::Grow(float DeltaTime, const FPlantGrowthContext& GrowthContext)
 
 {
 
-    PlantConfig.EnvRate = EvaluateFertility(GrowthContext.Fertility) *
-                          EvaluateTemperature(GrowthContext.Temperature) *
+    PlantConfig.EnvRate = EvaluateFertility(GrowthContext.Fertility) * EvaluateTemperature(GrowthContext.Temperature) *
                           EvaluateRadiationLevel(GrowthContext.RadiationLevel) *
-                          EvaluateToxicity(GrowthContext.Toxicity) *
-                          EvaluateSoilQuality(GrowthContext.SoilQuality) *
-                          EvaluateMoisture(GrowthContext.Moisture) *
-                          EvaluateSoilType(GrowthContext.SoilType);
+                          EvaluateToxicity(GrowthContext.Toxicity) * EvaluateSoilQuality(GrowthContext.SoilQuality) *
+                          EvaluateMoisture(GrowthContext.Moisture) * EvaluateSoilType(GrowthContext.SoilType);
 
     // 更新总生长时间
     TotalGrowthTime += DeltaTime;
@@ -83,7 +79,8 @@ void UPlantBase::Grow(float DeltaTime,
 
     if (PlantConfig.EnvRate < 1.f)
     {
-        PlantConfig.Stress += (1.f - PlantConfig.EnvRate) * DeltaTime * PlantConfig.Sens; // 逆境值增加，敏感度越高，逆境值增加越快
+        PlantConfig.Stress +=
+            (1.f - PlantConfig.EnvRate) * DeltaTime * PlantConfig.Sens; // 逆境值增加，敏感度越高，逆境值增加越快
         PlantConfig.Stress = FMath::Clamp(PlantConfig.Stress, 0.0f, 1.f);
         SetPlantQuality();
     }
@@ -98,14 +95,19 @@ void UPlantBase::Grow(float DeltaTime,
     }
 }
 
+float UPlantBase::GetGrowthProgressPercentage() const
+{
+    return GrowProgress / PlantConfig.MatureProgress;
+}
 void UPlantBase::OnMatured()
 {
     // 成熟后的逻辑处理
     // 可以在这里触发事件或通知其他系统
-    UE_LOG(A_LogAshFarm, Warning, TEXT("植物 %s 成熟了"), *GetPlantName());
+    OnPlantMatured.Broadcast(this); // 广播植物成熟事件
+    UE_LOG(A_LogAshFarm, Warning, TEXT("【广播】:植物 %s 成熟了"), *GetPlantName());
 }
 
-UStaticMesh *UPlantBase::GetMeshByGrowthProgress()
+UStaticMesh* UPlantBase::GetMeshByGrowthProgress()
 {
     // if (GrowProgress < PlantDefaults::GROWTH_PROGRESS_THRESHOLD)
     // {
@@ -227,7 +229,7 @@ bool UPlantBase::LoadFromPlantDataTable()
         return false;
     }
 
-    FPlantConfig *FoundRow = UPlantBase::PlantDataTable->FindRow<FPlantConfig>(RowName, TEXT("LoadFromPlantDataTable"));
+    FPlantConfig* FoundRow = UPlantBase::PlantDataTable->FindRow<FPlantConfig>(RowName, TEXT("LoadFromPlantDataTable"));
 
     if (!FoundRow)
     {
